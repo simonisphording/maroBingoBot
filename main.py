@@ -6,7 +6,7 @@ import shutil
 import discord
 import asyncio
 import json
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageDraw, ImageFont, ImageStat
 from random import sample
 from discord.ext import commands
 
@@ -19,7 +19,7 @@ bot = commands.Bot(command_prefix='/', intents=intents, case_insensitive=True)
 def read_sheet(path):
     expansion = None
     clues = []
-    with open(path, 'r') as infile:
+    with open(path, 'r', encoding="utf-8") as infile:
         for line in infile:
             if line.startswith("#"):
                 expansion = line[1:].strip()
@@ -51,7 +51,7 @@ def ensure_server_directories(guild_id):
 
 def load_settings(settings_file):
     try:
-        with open(settings_file, "r") as f:
+        with open(settings_file, "r", encoding="utf-8") as f:
             return json.load(f)
     except (FileNotFoundError, json.JSONDecodeError):
         return {
@@ -62,7 +62,7 @@ def load_settings(settings_file):
 
 def save_settings(settings_file, settings):
     os.makedirs(os.path.dirname(settings_file), exist_ok=True)
-    with open(settings_file, "w") as f:
+    with open(settings_file, "w", encoding="utf-8") as f:
         json.dump(settings, f, indent=4)
 
 def check_bingo(clues):
@@ -88,14 +88,14 @@ def check_bingo(clues):
 
 def bingo_declared(user_bingo_file):
     bingo_marker = "# BINGO DECLARED"
-    with open(user_bingo_file, 'r') as f:
+    with open(user_bingo_file, 'r', encoding="utf-8") as f:
         lines = f.readlines()
 
     if bingo_marker in lines:
         return True
 
     # Append the marker and save the file
-    with open(user_bingo_file, 'a') as f:
+    with open(user_bingo_file, 'a', encoding="utf-8") as f:
         f.write(f"{bingo_marker}\n")
 
     return False
@@ -317,7 +317,7 @@ async def create_bingo_sheet(ctx, target_user: discord.Member = None):
     if free_space:
         clue_selection[12] = "Free"
 
-    with open(user_bingo_file, 'w') as outfile:
+    with open(user_bingo_file, 'w', encoding="utf-8") as outfile:
         outfile.write(f"# {expansion}\n")
         for c in clue_selection:
             outfile.write(c + "\n")
@@ -338,15 +338,12 @@ async def view_bingo_sheet(message, target_user: discord.Member = None):
     bingo_sheets_dir = get_bingo_sheets_directory(guild_id)
     user_bingo_file = os.path.join(bingo_sheets_dir, f"{user.id}.txt")
 
-    # Check if the user has a bingo sheet
     if not os.path.exists(user_bingo_file):
         await message.channel.send("You don't have a bingo sheet yet. Use `/createBingoSheet` to create one.")
         return
 
-    # Read the user's bingo sheet clues
     expansion, clues = read_sheet(user_bingo_file)
 
-    # Ensure we have exactly 25 clues
     if len(clues) != 25:
         await message.channel.send("Your bingo sheet data is incomplete.")
         return
@@ -355,7 +352,6 @@ async def view_bingo_sheet(message, target_user: discord.Member = None):
     cell_size = 100
     label_offset = 50
 
-    # Load server-specific template background
     template_path = os.path.join(get_server_directory(guild_id), "template.png")
     if os.path.exists(template_path):
         base_img = Image.open(template_path).convert("RGBA")
@@ -366,27 +362,31 @@ async def view_bingo_sheet(message, target_user: discord.Member = None):
     img = base_img.copy()
     draw = ImageDraw.Draw(img)
 
-    # Try to use DejaVuSans, fallback to default
     try:
-        font = ImageFont.truetype("DejaVuSans.ttf", 15)
+        font = ImageFont.truetype("DejaVuSans-Bold.ttf", 15)
     except IOError:
         font = ImageFont.load_default()
+
+    # Determine if template is dark
+    stat = ImageStat.Stat(base_img)
+    brightness = sum(stat.mean[:3]) / 3
+    text_color = "white" if brightness < 127 else "black"
 
     # Draw column labels (A–E)
     column_labels = ['A', 'B', 'C', 'D', 'E']
     for i, label in enumerate(column_labels):
         text_x = label_offset + i * cell_size + (cell_size // 2)
         text_y = label_offset // 2
-        draw.text((text_x, text_y), label, fill="black", font=font, anchor="mm")
+        draw.text((text_x, text_y), label, fill=text_color, font=font, anchor="mm")
 
     # Draw row labels (1–5)
     row_labels = ['1', '2', '3', '4', '5']
     for i, label in enumerate(row_labels):
         text_x = label_offset // 2
         text_y = label_offset + i * cell_size + (cell_size // 2)
-        draw.text((text_x, text_y), label, fill="black", font=font, anchor="mm")
+        draw.text((text_x, text_y), label, fill=text_color, font=font, anchor="mm")
 
-    # --- helper functions for wrapping and sizing text ---
+    # Helper functions
     def wrap_text(text, font, max_width):
         lines = []
         words = text.split()
@@ -419,10 +419,10 @@ async def view_bingo_sheet(message, target_user: discord.Member = None):
             font_size -= 1
             if font_size <= 5:
                 break
-            adjusted_font = ImageFont.truetype("DejaVuSans.ttf", font_size)
+            adjusted_font = ImageFont.truetype("DejaVuSans-Bold.ttf", font_size)
         return adjusted_font, wrapped_text
 
-    # Draw the grid and clues
+    # Draw grid and clues with improved readability
     for i in range(5):
         for j in range(5):
             x = label_offset + j * cell_size
@@ -431,20 +431,25 @@ async def view_bingo_sheet(message, target_user: discord.Member = None):
             clue = clues[clue_index]
             text = clue.replace(" X", "").replace("\u201c", '"').replace("\u201d", '"')
 
-            # Cell border
+            # Draw semi-transparent cell background
+            overlay = Image.new("RGBA", (cell_size, cell_size), (255, 255, 255, 180))
+            img.alpha_composite(overlay, (x, y))
+
+            # Draw cell border
             draw.rectangle([x, y, x + cell_size, y + cell_size], outline="black", width=2)
 
-            # Adjust text font size to fit
+            # Adjust font size
             adjusted_font, wrapped_text = adjust_font_size(text, font, cell_size - 10, cell_size - 10)
             total_height = sum([draw.textbbox((0, 0), line, font=adjusted_font)[3] for line in wrapped_text])
             current_y = y + (cell_size - total_height) / 2
 
-            # Draw text in the cell
+            # Draw text with stroke for readability
             for line in wrapped_text:
                 bbox = draw.textbbox((0, 0), line, font=adjusted_font)
                 text_width = bbox[2] - bbox[0]
                 text_x = x + (cell_size - text_width) / 2
-                draw.text((text_x, current_y), line, fill="black", font=adjusted_font)
+                draw.text((text_x, current_y), line, font=adjusted_font,
+                          fill=text_color, stroke_width=2, stroke_fill="white")
                 current_y += bbox[3] - bbox[1]
 
             # Draw red cross for marked squares
@@ -460,6 +465,7 @@ async def view_bingo_sheet(message, target_user: discord.Member = None):
         await message.channel.send(f"{user.name}'s Bingo Sheet for '{expansion}'", file=picture)
 
     os.remove(image_path)
+
 
 @bot.command(name="cross", help="Cross off a cell on your BINGO sheet")
 async def cross_off_square(ctx, square: str, target_user: discord.Member = None):
@@ -512,7 +518,7 @@ async def cross_off_square(ctx, square: str, target_user: discord.Member = None)
 
     clues[clue_index] += " X"
 
-    with open(user_bingo_file, 'w') as outfile:
+    with open(user_bingo_file, 'w', encoding="utf-8") as outfile:
         outfile.write(f"# {expansion}\n")
         outfile.write("\n".join(clues) + "\n")
 
@@ -576,7 +582,7 @@ async def uncross_square(ctx, square: str, target_user: discord.Member = None):
 
     clues[clue_index] = clues[clue_index][:-2]
 
-    with open(user_bingo_file, 'w') as outfile:
+    with open(user_bingo_file, 'w', encoding="utf-8") as outfile:
         outfile.write(f"# {expansion}\n")
         outfile.write("\n".join(clues) + "\n")
 
