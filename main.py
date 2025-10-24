@@ -167,6 +167,80 @@ async def reset_maro_clues(ctx):
 
     shutil.copyfile("clues.txt", clues_file)
 
+@bot.command(name="replaceClue", help="Replace a specific clue across all bingo sheets and the main clue file.")
+async def replace_clue(ctx, *, args: str):
+    guild_id = ctx.guild.id
+    ensure_server_directories(guild_id)
+    clues_file = get_clues_file(guild_id)
+    bingo_sheets_dir = get_bingo_sheets_directory(guild_id)
+    settings_file = get_settings_file(guild_id)
+    settings = load_settings(settings_file)
+
+    bingo_role = settings.get("bingo_role", "Bingo Master")
+    has_bingo_role = discord.utils.get(ctx.author.roles, name=bingo_role)
+
+    # Permission check
+    if not (ctx.author.guild_permissions.administrator or has_bingo_role):
+        await ctx.send("You need to be an administrator or have the Bingo Master role to replace clues.")
+        return
+
+    # Expecting syntax: /replaceClue old_text -> new_text
+    match = re.match(r'(.+?)\s*->\s*(.+)', args)
+    if not match:
+        await ctx.send("Usage: `/replaceClue old_clue -> new_clue` (use exact text match).")
+        return
+
+    old_clue, new_clue = match.groups()
+    old_clue, new_clue = old_clue.strip(), new_clue.strip()
+
+    # Update the main clues.txt
+    expansion, clues = read_sheet(clues_file)
+    replaced = False
+    updated_clues = []
+    for clue in clues:
+        if clue == old_clue:
+            updated_clues.append(new_clue)
+            replaced = True
+        else:
+            updated_clues.append(clue)
+
+    if replaced:
+        with open(clues_file, 'w', encoding='utf-8') as f:
+            f.write(f"# {expansion}\n")
+            for c in updated_clues:
+                f.write(c + "\n")
+    else:
+        await ctx.send("⚠️ No match found in clues.txt (exact match required).")
+        return
+
+    # Now update all user bingo sheets
+    count = 0
+    for filename in os.listdir(bingo_sheets_dir):
+        if not filename.endswith(".txt"):
+            continue
+        path = os.path.join(bingo_sheets_dir, filename)
+        user_expansion, user_clues = read_sheet(path)
+        updated_user_clues = []
+        changed = False
+        for clue in user_clues:
+            # Preserve crossed-off state (if clue ends with " X")
+            if clue.rstrip(" X") == old_clue:
+                new_entry = new_clue + (" X" if clue.endswith(" X") else "")
+                updated_user_clues.append(new_entry)
+                changed = True
+            else:
+                updated_user_clues.append(clue)
+
+        if changed:
+            with open(path, 'w', encoding='utf-8') as f:
+                f.write(f"# {user_expansion}\n")
+                for c in updated_user_clues:
+                    f.write(c + "\n")
+            count += 1
+
+    await ctx.send(f"✅ Updated {count} bingo sheet(s) with the new clue text.")
+
+
 @bot.command(name="listMaroClues", help="List all clues")
 async def list_maro_clues(ctx):
     guild_id = ctx.guild.id
