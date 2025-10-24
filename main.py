@@ -241,6 +241,33 @@ async def replace_clue(ctx, *, args: str):
     await ctx.send(f"✅ Updated {count} bingo sheet(s) with the new clue text.")
 
 
+@bot.command(name="setBingoTemplate", help="Set a background image for the bingo sheet (admins/Bingo Masters only).")
+async def set_bingo_template(ctx):
+    guild_id = ctx.guild.id
+    ensure_server_directories(guild_id)
+    template_path = os.path.join(get_server_directory(guild_id), "template.png")
+
+    settings = load_settings(get_settings_file(guild_id))
+    bingo_role = settings.get("bingo_role", "Bingo Master")
+    has_bingo_role = discord.utils.get(ctx.author.roles, name=bingo_role)
+
+    if not (ctx.author.guild_permissions.administrator or has_bingo_role):
+        await ctx.send("You need admin or Bingo Master role to set the template.")
+        return
+
+    if not ctx.message.attachments:
+        await ctx.send("Please attach a PNG or JPG image to use as the template.")
+        return
+
+    attachment = ctx.message.attachments[0]
+    if not attachment.filename.lower().endswith((".png", ".jpg", ".jpeg")):
+        await ctx.send("File must be a PNG or JPG image.")
+        return
+
+    await attachment.save(template_path)
+    await ctx.send("✅ Template image saved successfully! All future bingo sheets will use it as the background.")
+
+
 @bot.command(name="listMaroClues", help="List all clues")
 async def list_maro_clues(ctx):
     guild_id = ctx.guild.id
@@ -327,109 +354,100 @@ async def view_bingo_sheet(message, target_user: discord.Member = None):
     img_size = 600
     cell_size = 100
     label_offset = 50
-    img = Image.new('RGB', (img_size, img_size), color='white')
+
+    # Load server-specific template background
+    template_path = os.path.join(get_server_directory(guild_id), "template.png")
+    if os.path.exists(template_path):
+        base_img = Image.open(template_path).convert("RGBA")
+        base_img = base_img.resize((img_size, img_size))
+    else:
+        base_img = Image.new("RGBA", (img_size, img_size), "white")
+
+    img = base_img.copy()
     draw = ImageDraw.Draw(img)
 
+    # Try to use DejaVuSans, fallback to default
     try:
         font = ImageFont.truetype("DejaVuSans.ttf", 15)
     except IOError:
         font = ImageFont.load_default()
 
+    # Draw column labels (A–E)
     column_labels = ['A', 'B', 'C', 'D', 'E']
     for i, label in enumerate(column_labels):
         text_x = label_offset + i * cell_size + (cell_size // 2)
         text_y = label_offset // 2
         draw.text((text_x, text_y), label, fill="black", font=font, anchor="mm")
 
+    # Draw row labels (1–5)
     row_labels = ['1', '2', '3', '4', '5']
     for i, label in enumerate(row_labels):
         text_x = label_offset // 2
         text_y = label_offset + i * cell_size + (cell_size // 2)
         draw.text((text_x, text_y), label, fill="black", font=font, anchor="mm")
 
+    # --- helper functions for wrapping and sizing text ---
     def wrap_text(text, font, max_width):
-        """Wrap text to fit within the specified width."""
         lines = []
         words = text.split()
         current_line = ""
-
         for word in words:
-            # Check if the word fits on the current line
             test_line = f"{current_line} {word}".strip()
             bbox = draw.textbbox((0, 0), test_line, font=font)
-            width = bbox[2] - bbox[0]  # Bounding box width
-
+            width = bbox[2] - bbox[0]
             if width <= max_width:
-                current_line = test_line  # Add word to current line
+                current_line = test_line
             else:
-                if current_line:  # Push current line to list
+                if current_line:
                     lines.append(current_line)
-                current_line = word  # Start new line with the current word
-
-        # Add any remaining text
+                current_line = word
         if current_line:
             lines.append(current_line)
-
         return lines
 
     def adjust_font_size(text, font, max_width, max_height):
-        """Adjust the font size to make sure the text fits within the specified max width and height."""
-        original_font = font
         font_size = font.size
         adjusted_font = font
-
-        # Try different font sizes until the text fits
         while True:
             wrapped_text = wrap_text(text, adjusted_font, max_width)
             total_height = sum([draw.textbbox((0, 0), line, font=adjusted_font)[3] for line in wrapped_text])
-
-            if total_height <= max_height:  # Text fits vertically
-                # Check if it fits horizontally as well
+            if total_height <= max_height:
                 max_line_width = max([draw.textbbox((0, 0), line, font=adjusted_font)[2] -
                                       draw.textbbox((0, 0), line, font=adjusted_font)[0] for line in wrapped_text])
-                if max_line_width <= max_width:  # Fits horizontally and vertically
+                if max_line_width <= max_width:
                     break
-
-            # If not, reduce font size
             font_size -= 1
-            if font_size <= 5:  # Limit font size to a reasonable minimum
-                adjusted_font = original_font
+            if font_size <= 5:
                 break
             adjusted_font = ImageFont.truetype("DejaVuSans.ttf", font_size)
-
         return adjusted_font, wrapped_text
 
-    # Draw the grid and clues with crossed-out marks if needed
+    # Draw the grid and clues
     for i in range(5):
         for j in range(5):
             x = label_offset + j * cell_size
             y = label_offset + i * cell_size
-
             clue_index = i * 5 + j
             clue = clues[clue_index]
-            text = clue.replace(" X", "")  # Remove " X" if present for display
+            text = clue.replace(" X", "").replace("\u201c", '"').replace("\u201d", '"')
 
-            # Sanitize problematic characters
-            text = text.replace("\u201c", '"').replace("\u201d", '"')
-
+            # Cell border
             draw.rectangle([x, y, x + cell_size, y + cell_size], outline="black", width=2)
 
+            # Adjust text font size to fit
             adjusted_font, wrapped_text = adjust_font_size(text, font, cell_size - 10, cell_size - 10)
-
-            # Calculate the total height of the wrapped text
             total_height = sum([draw.textbbox((0, 0), line, font=adjusted_font)[3] for line in wrapped_text])
-
-            # Start drawing text at the top of the cell, centered
             current_y = y + (cell_size - total_height) / 2
 
+            # Draw text in the cell
             for line in wrapped_text:
-                bbox = draw.textbbox((0, 0), line, font=adjusted_font)  # Get bounding box of the line
+                bbox = draw.textbbox((0, 0), line, font=adjusted_font)
                 text_width = bbox[2] - bbox[0]
                 text_x = x + (cell_size - text_width) / 2
                 draw.text((text_x, current_y), line, fill="black", font=adjusted_font)
-                current_y += bbox[3] - bbox[1]  # Move to the next line, using the bounding box height
+                current_y += bbox[3] - bbox[1]
 
-            # If the clue is crossed off, draw a red cross
+            # Draw red cross for marked squares
             if clue.endswith(" X"):
                 draw.line([x, y, x + cell_size, y + cell_size], fill="red", width=3)
                 draw.line([x + cell_size, y, x, y + cell_size], fill="red", width=3)
