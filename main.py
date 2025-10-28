@@ -609,6 +609,10 @@ async def set_role_name(ctx, role_name: str):
     settings["bingo_role"] = role_name
     save_settings(settings_file, settings)
 
+@bot.command(name="rigged")
+async def rigged(ctx):
+    await ctx.send("Shhhh don't worry about it.")
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('-t', '--token', type=str, help='the bot token', default=None)
