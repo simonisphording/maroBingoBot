@@ -304,7 +304,7 @@ async def create_bingo_sheet(ctx, target_user: discord.Member = None):
     await ctx.send(f"Bingo sheet created for {user.mention}.")
     await view_bingo_sheet(ctx, user)
 
-@bot.command(name="viewBingoSheet", help="View your BINGO sheet", aliases=["viewBingoCard"])
+@bot.command(name="viewBingoSheet", help="View your BINGO sheet", aliases=["viewBingoCard", "showBingoSheet", "showBingoStreet", "domineNow"])
 async def view_bingo_sheet(message, target_user: discord.Member = None):
     guild_id = message.guild.id
     user = target_user if target_user else message.author
