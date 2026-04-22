@@ -445,21 +445,18 @@ async def view_bingo_sheet(message, target_user: discord.Member = None):
 
 
 def parse_squares_and_user(ctx, args):
-    # Parser for multiple arguments in /cross and /uncross. Checks if a user was mentioned
-    mention_pattern = re.compile(r'<@!?(\d+)>')
-
     target_user = ctx.author
     squares = []
 
+    # If a user was mentioned, use the first one
+    if ctx.message.mentions:
+        target_user = ctx.message.mentions[0]
+
     for arg in args:
-        match = mention_pattern.match(arg)
-        if match:
-            user_id = int(match.group(1))
-            member = ctx.guild.get_member(user_id)
-            if member:
-                target_user = member
-        else:
-            squares.append(arg)
+        # Skip mention strings entirely
+        if arg.startswith("<@") and arg.endswith(">"):
+            continue
+        squares.append(arg)
 
     return target_user, squares
 
