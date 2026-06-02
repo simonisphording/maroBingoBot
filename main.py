@@ -19,7 +19,7 @@ bot = commands.Bot(command_prefix='/', intents=intents, case_insensitive=True)
 def read_sheet(path):
     expansion = None
     clues = []
-    with open(path, 'r') as infile:
+    with open(path, 'r', encoding='utf-8') as infile:
         for line in infile:
             if line.startswith("#"):
                 expansion = line[1:].strip()
@@ -51,7 +51,7 @@ def ensure_server_directories(guild_id):
 
 def load_settings(settings_file):
     try:
-        with open(settings_file, "r") as f:
+        with open(settings_file, "r", encoding="utf-8") as f:
             return json.load(f)
     except (FileNotFoundError, json.JSONDecodeError):
         return {
@@ -62,7 +62,7 @@ def load_settings(settings_file):
 
 def save_settings(settings_file, settings):
     os.makedirs(os.path.dirname(settings_file), exist_ok=True)
-    with open(settings_file, "w") as f:
+    with open(settings_file, "w", encoding="utf-8") as f:
         json.dump(settings, f, indent=4)
 
 def check_bingo(clues):
@@ -88,14 +88,14 @@ def check_bingo(clues):
 
 def bingo_declared(user_bingo_file):
     bingo_marker = "# BINGO DECLARED"
-    with open(user_bingo_file, 'r') as f:
+    with open(user_bingo_file, 'r', encoding="utf-8") as f:
         lines = f.readlines()
 
     if bingo_marker in lines:
         return True
 
     # Append the marker and save the file
-    with open(user_bingo_file, 'a') as f:
+    with open(user_bingo_file, 'a', encoding="utf-8") as f:
         f.write(f"{bingo_marker}\n")
 
     return False
@@ -290,7 +290,7 @@ async def create_bingo_sheet(ctx, target_user: discord.Member = None):
     if free_space:
         clue_selection[12] = "Free"
 
-    with open(user_bingo_file, 'w') as outfile:
+    with open(user_bingo_file, 'w', encoding='utf-8') as outfile:
         outfile.write(f"# {expansion}\n")
         for c in clue_selection:
             outfile.write(c + "\n")
@@ -443,8 +443,25 @@ async def view_bingo_sheet(message, target_user: discord.Member = None):
 
     os.remove(image_path)
 
-@bot.command(name="cross", help="Cross off a cell on your BINGO sheet")
-async def cross_off_square(ctx, square: str, target_user: discord.Member = None):
+
+def parse_squares_and_user(ctx, args):
+    target_user = ctx.author
+    squares = []
+
+    # If a user was mentioned, use the first one
+    if ctx.message.mentions:
+        target_user = ctx.message.mentions[0]
+
+    for arg in args:
+        # Skip mention strings entirely
+        if arg.startswith("<@") and arg.endswith(">"):
+            continue
+        squares.append(arg)
+
+    return target_user, squares
+
+
+async def process_squares(ctx, args, mode="cross"):
     guild_id = ctx.guild.id
     bingo_sheets_dir = get_bingo_sheets_directory(guild_id)
 
@@ -453,122 +470,86 @@ async def cross_off_square(ctx, square: str, target_user: discord.Member = None)
     bingo_role = settings.get("bingo_role", "Bingo Master")
     has_bingo_role = discord.utils.get(ctx.author.roles, name=bingo_role)
 
-    user = target_user if target_user else ctx.author
-    user_bingo_file = os.path.join(bingo_sheets_dir, f"{user.id}.txt")
+    target_user, squares = parse_squares_and_user(ctx, args)
 
-    user_settings = settings["users"].get(str(user.id), {"bingo_declared": False})
-
-    if target_user and not (ctx.author.guild_permissions.administrator or has_bingo_role):
-        await ctx.send("You need admin or Bingo Master role to cross off cells for others.")
+    if target_user != ctx.author and not (ctx.author.guild_permissions.administrator or has_bingo_role):
+        await ctx.send("You need admin or Bingo Master role to modify others' sheets.")
         return
+
+    if not squares:
+        await ctx.send("Please provide at least one square (e.g., `/cross A1 B2`).")
+        return
+
+    user_bingo_file = os.path.join(bingo_sheets_dir, f"{target_user.id}.txt")
 
     if not os.path.exists(user_bingo_file):
-        if target_user:
-            await ctx.send(f"{user.name} does not have a bingo sheet yet. Use `/createBingoSheet` to create one.")
-        else:
-            await ctx.send(f"You don't have a bingo sheet yet. Use `/createBingoSheet` to create one.")
+        await ctx.send(f"{target_user.name} does not have a bingo sheet yet.")
         return
-
-    match = re.match(r'([A-E][1-5])', square.upper())
-    if not match:
-        await ctx.send("Please specify a valid square (e.g., `/cross B3`).")
-        return
-
-    square_id = match.group(1)
-    col_letter = square_id[0]
-    row_number = int(square_id[1])
-
-    column_index = ord(col_letter) - ord('A')
-    row_index = row_number - 1
-    clue_index = row_index * 5 + column_index
 
     expansion, clues = read_sheet(user_bingo_file)
 
-    if clue_index >= len(clues):
-        await ctx.send("Invalid square. Please check your input.")
-        return
+    user_settings = settings["users"].get(str(target_user.id), {"bingo_declared": False})
 
-    if clues[clue_index].endswith(" X"):
-        await ctx.send("This square is already crossed off.")
-        return
+    messages = []
+    updated = False
 
-    clues[clue_index] += " X"
+    for square in squares:
+        match = re.match(r'([A-E][1-5])', square.upper())
+        if not match:
+            messages.append(f"{square} is not a valid square")
+            continue
 
-    with open(user_bingo_file, 'w') as outfile:
-        outfile.write(f"# {expansion}\n")
-        outfile.write("\n".join(clues) + "\n")
+        square_id = match.group(1)
+        col = ord(square_id[0]) - ord('A')
+        row = int(square_id[1]) - 1
+        index = row * 5 + col
 
-    if check_bingo(clues) and not user_settings.get("bingo_declared", False):
-        await ctx.send(f"BINGO! Congratulations {user.name}")
-        user_settings["bingo_declared"] = True
-        settings["users"][str(user.id)] = user_settings
+        if mode == "cross":
+            if clues[index].endswith(" X"):
+                messages.append(f"{square_id} is️ already crossed off")
+            else:
+                clues[index] += " X"
+                updated = True
+
+        elif mode == "uncross":
+            if not clues[index].endswith(" X"):
+                messages.append(f"{square_id} is not crossed")
+            else:
+                clues[index] = clues[index][:-2]
+                updated = True
+
+    # Save once
+    if updated:
+        with open(user_bingo_file, 'w', encoding="utf-8") as f:
+            f.write(f"# {expansion}\n")
+            f.write("\n".join(clues) + "\n")
+
+        # Handle bingo state
+        if mode == "cross":
+            if check_bingo(clues) and not user_settings.get("bingo_declared", False):
+                await ctx.send(f"BINGO! Congratulations {target_user.name}")
+                user_settings["bingo_declared"] = True
+
+        elif mode == "uncross":
+            if not check_bingo(clues):
+                user_settings["bingo_declared"] = False
+
+        settings["users"][str(target_user.id)] = user_settings
         save_settings(settings_file, settings)
 
-    await view_bingo_sheet(ctx, target_user = user)
+    if messages:
+        await ctx.send("\n".join(messages))
+    await view_bingo_sheet(ctx, target_user=target_user)
 
 
-@bot.command(name="uncross", help="Remove a previously set cross")
-async def uncross_square(ctx, square: str, target_user: discord.Member = None):
-    guild_id = ctx.guild.id
-    bingo_sheets_dir = get_bingo_sheets_directory(guild_id)
+@bot.command(name="cross", help="Cross off one or more cells")
+async def cross_off_square(ctx, *args):
+    await process_squares(ctx, args, mode="cross")
 
-    settings_file = get_settings_file(guild_id)
-    settings = load_settings(settings_file)
-    bingo_role = settings.get("bingo_role", "Bingo Master")
-    has_bingo_role = discord.utils.get(ctx.author.roles, name=bingo_role)
 
-    user = target_user if target_user else ctx.author
-    user_bingo_file = os.path.join(bingo_sheets_dir, f"{user.id}.txt")
-
-    user_settings = settings["users"].get(str(user.id), {"bingo_declared": False})
-
-    if target_user and not (ctx.author.guild_permissions.administrator or has_bingo_role):
-        await ctx.send("You need admin or Bingo Master role to uncross cells for others.")
-        return
-
-    if not os.path.exists(user_bingo_file):
-        if target_user:
-            await ctx.send(f"{user.name} does not have a bingo sheet yet. Use `/createBingoSheet` to create one.")
-        else:
-            await ctx.send(f"You don't have a bingo sheet yet. Use `/createBingoSheet` to create one.")
-        return
-
-    match = re.match(r'([A-E][1-5])', square.upper())
-    if not match:
-        await ctx.send("Please specify a valid square (e.g., `/cross B3`).")
-        return
-
-    square_id = match.group(1)
-    col_letter = square_id[0]
-    row_number = int(square_id[1])
-
-    column_index = ord(col_letter) - ord('A')
-    row_index = row_number - 1
-    clue_index = row_index * 5 + column_index
-
-    expansion, clues = read_sheet(user_bingo_file)
-
-    if clue_index >= len(clues):
-        await ctx.send("Invalid square. Please check your input.")
-        return
-
-    if not clues[clue_index].endswith(" X"):
-        await ctx.send("This square was not crossed off.")
-        return
-
-    clues[clue_index] = clues[clue_index][:-2]
-
-    with open(user_bingo_file, 'w') as outfile:
-        outfile.write(f"# {expansion}\n")
-        outfile.write("\n".join(clues) + "\n")
-
-    # Remove declared bingo if necessary
-    if not check_bingo(clues):
-        user_settings["bingo_declared"] = False
-        settings["users"][str(user.id)] = user_settings
-        save_settings(settings_file, settings)
-
-    await view_bingo_sheet(ctx, target_user=user)
+@bot.command(name="uncross", help="Uncross one or more cells")
+async def uncross_square(ctx, *args):
+    await process_squares(ctx, args, mode="uncross")
 
 
 @bot.command(name="freeSpace", help="Make middle spaces free")
