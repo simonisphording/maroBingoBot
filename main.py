@@ -241,7 +241,7 @@ async def replace_clue(ctx, *, args: str):
     await ctx.send(f"✅ Updated {count} bingo sheet(s) with the new clue text.")
 
 
-@bot.command(name="listMaroClues", help="List all clues")
+@bot.command(name="listMaroClues", help="List all clues", aliases=["viewMaroClues", "showMaroClues"])
 async def list_maro_clues(ctx):
     guild_id = ctx.guild.id
     clues_file = get_clues_file(guild_id)
