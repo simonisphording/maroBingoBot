@@ -6,10 +6,10 @@ import asyncio
 import discord
 from discord.ext import commands
 
-from ..services.storage import load_server_data, save_server_data
-from ..services.bingo_service import create_bingo, get_current_game, cross_squares, uncross_squares
-from ..services.image_service import show_board
-from ..services.permissions import has_bingo_permission
+from services.storage import load_server_data, save_server_data
+from services.bingo_service import create_bingo, get_current_game, cross_squares, uncross_squares, update_bingo_status
+from services.image_service import show_board
+from services.permissions import has_bingo_permission
 
 
 def parse_squares_and_user(ctx, args):
@@ -50,8 +50,12 @@ async def cross(ctx, *args):
         return
 
     cross_squares(game, target_user.id, squares)
+    has_bingo = update_bingo_status(game, target_user.id)
 
     save_server_data(data)
+
+    if has_bingo:
+        await ctx.send(f"BINGO!")
 
     player = game.players[target_user.id]
     image = show_board(game, player)
@@ -83,6 +87,7 @@ async def uncross(ctx, *args):
         return
 
     uncross_squares(game, target_user.id, squares)
+    update_bingo_status(game, target_user.id)
 
     save_server_data(data)
     
@@ -132,14 +137,14 @@ async def create_bingo_sheet(ctx, target_user: discord.Member = None):
     player = game.players[user.id]
     image = show_board(game, player)
     await ctx.send(
-        f"{target_user.name}'s Bingo Sheet",
+        f"{user.name}'s Bingo Sheet",
         file=discord.File(image, filename="bingo_sheet.png")
     )
 
 
 
 @commands.command(name="viewBingoSheet", help="View your BINGO sheet", aliases=["viewBingoCard", "showBingoSheet", "showBingoStreet", "domineNow"])
-@commands.guild_only
+@commands.guild_only()
 async def view_bingo_sheet(ctx, target_user: discord.Member = None):
     data = load_server_data(ctx.guild.id)
     game = get_current_game(data)

@@ -2,7 +2,10 @@
 Settings commands
 """
 
-from ..services.storage import load_server_data, save_server_data
+import discord
+from discord.ext import commands
+
+from services.storage import load_server_data, save_server_data
 
 @commands.command(name="freeSpace", help="Make middle spaces free")
 async def free_space_on(ctx, toggle: str):
@@ -42,3 +45,8 @@ async def set_role_name(ctx, role_name: str):
     data.settings.bingo_role = role_name
 
     save_server_data(data)
+
+
+async def setup(bot):
+    bot.add_command(free_space_on)
+    bot.add_command(set_role_name)

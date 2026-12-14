@@ -7,7 +7,7 @@ from io import BytesIO
 
 from PIL import Image, ImageDraw, ImageFont
 
-from ..model import BingoGame, BingoPlayer
+from model import BingoGame, BingoPlayer
 
 
 def get_font(size: int):

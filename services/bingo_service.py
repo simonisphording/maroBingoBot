@@ -2,7 +2,7 @@
 Create, cross and check bingo sheets
 """
 
-from ..model import BingoGame, ServerData, BingoPlayer, BoardSquare
+from model import BingoGame, ServerData, BingoPlayer, BoardSquare, utc_now
 from random import sample
 
 def square_to_position(square: str) -> int:
@@ -73,7 +73,7 @@ def create_bingo(game: BingoGame, user_id: int, free_space: bool = False):
             f"Not enough clues available. Need at least {number_of_clues}."
         )
 
-    selection = sample(game.clues, number_of_clues)
+    selection = sample(list(game.clues.values()), number_of_clues)
     selected_clues = iter(selection)
 
     board = []
@@ -102,3 +102,54 @@ def create_bingo(game: BingoGame, user_id: int, free_space: bool = False):
     game.players[user_id].board = board
     game.players[user_id].bingo = False
     game.players[user_id].bingo_time = None
+
+
+def check_bingo(game: BingoGame, user_id: int) -> bool:
+    player = game.players.get(user_id)
+
+    if player is None:
+        raise ValueError("Player does not have a bingo sheet.")
+
+    board = player.board
+
+    # All possible bingo lines
+    lines = []
+
+    for row in range(5):
+        lines.append([
+            row * 5 + col for col in range(5)
+        ])
+
+    for col in range(5):
+        lines.append([
+            row * 5 + col for row in range(5)
+        ])
+
+    lines.append([i * 5 + i for i in range(5)])
+    lines.append([i * 5 + (4 - i) for i in range(5)])
+
+    # Check if a line is fully crossed
+    for line in lines:
+        if all(board[position].crossed for position in line):
+            return True
+
+    return False
+
+
+def update_bingo_status(game: BingoGame, user_id: int) -> bool:
+    player = game.players.get(user_id)
+
+    if player is None:
+        raise ValueError("Player does not have a bingo sheet.")
+
+    has_bingo = check_bingo(game, user_id)
+
+    if has_bingo and not player.bingo:
+        player.bingo = True
+        player.bingo_time = utc_now()
+
+    elif not has_bingo and player.bingo:
+        player.bingo = False
+        player.bingo_time = None
+
+    return has_bingo

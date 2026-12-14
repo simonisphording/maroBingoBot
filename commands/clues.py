@@ -5,13 +5,12 @@ Clues commands
 import asyncio
 import re
 
-import discord
 from discord.ext import commands
 
-from ..services.storage import load_server_data, save_server_data
-from ..services.clue_service import create_bingo_game, update_clue
-from ..services.bingo_service import get_current_game
-from ..services.permissions import has_bingo_permission
+from services.storage import load_server_data, save_server_data
+from services.clue_service import create_bingo_game, update_clue
+from services.bingo_service import get_current_game
+from services.permissions import has_bingo_permission
 
 
 @commands.command(name="setMaroClues", help="Set clues for the upcoming expansion.")

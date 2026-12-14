@@ -21,6 +21,7 @@ class BingoBot(commands.Bot):
         await self.load_extension("commands.clues")
         await self.load_extension("commands.bingo")
         await self.load_extension("commands.settings")
+        await self.load_extension("commands.misc")
 
     async def on_ready(self):
         print(
