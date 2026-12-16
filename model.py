@@ -21,6 +21,7 @@ class BingoSettings(BaseModel):
 class BingoClue(BaseModel):
     clue_id: int
     clue_text: str
+    found: bool = False
 
 
 class BoardSquare(BaseModel):

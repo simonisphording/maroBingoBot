@@ -80,3 +80,36 @@ def update_clue(game: BingoGame, old_clue: str, new_clue: str):
         raise ValueError(f"Could not find clue: {old_clue}")
 
     return updated
+
+
+def set_clues_found(game: BingoGame, clues: list[str], found: bool) -> tuple[list[str], list[str]]:
+    marked_clues = []
+    not_found = []
+
+    for input_clue in clues:
+        input_clue = input_clue.strip()
+
+        if not input_clue:
+            continue
+
+        clue = None
+
+        if input_clue.isdigit():
+            clue = game.clues.get(int(input_clue))
+
+        if clue is None:
+            clue = next(
+                (
+                    clue for clue in game.clues.values()
+                    if clue.clue_text.casefold() == input_clue.casefold()
+                ),
+                None
+            )
+
+        if clue is not None:
+            clue.found = found
+            marked_clues.append(clue.clue_text)
+        else:
+            not_found.append(input_clue)
+
+    return marked_clues, not_found

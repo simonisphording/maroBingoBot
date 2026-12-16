@@ -8,7 +8,7 @@ import re
 from discord.ext import commands
 
 from services.storage import load_server_data, save_server_data
-from services.clue_service import create_bingo_game, update_clue
+from services.clue_service import create_bingo_game, update_clue, set_clues_found
 from services.bingo_service import get_current_game
 from services.permissions import has_bingo_permission
 
@@ -72,16 +72,66 @@ async def replace_clue(ctx, *, args: str):
     await ctx.send(f"Updated bingo sheet(s) with the new clue text.")
 
 
-@commands.command(name="listMaroClues", help="List all clues", aliases=["viewMaroClues", "showMaroClues"])
+@commands.command(name="listMaroClues", help="List all clues",
+    aliases=["viewMaroClues", "showMaroClues", "viewClues", "showClues"])
 async def list_maro_clues(ctx):
     data = load_server_data(ctx.guild.id)
     game = get_current_game(data)
-    
-    clues_text = "\n".join([clue.clue_text for clue in game.clues])
-    await ctx.send(f"**Clues for {game.expansion}:**\n```{clues_text}```")
+
+    header = f"**Clues for {game.expansion}:**\n"
+    current_message = header
+
+    for clue in game.clues.values():
+        status = "✅" if clue.found else "⬜"
+        line = f"{status} {clue.clue_id}: {clue.clue_text}\n"
+
+        if len(current_message) + len(line) > 1900: # Take into account max discord message length
+            await ctx.send(current_message)
+            current_message = ""
+
+        current_message += line
+
+    if current_message:
+        await ctx.send(current_message)
+
+
+@commands.command(name="markClue", help="Mark a clue as found", aliases=["checkClue", "markClues", "checkClues"])
+async def mark_clue(ctx, *clues):
+    data = load_server_data(ctx.guild.id)
+    game = get_current_game(data)
+
+    if not has_bingo_permission(ctx, data):
+        await ctx.send("You need to be an administrator or have the Bingo Master role to mark clues.")
+        return
+
+    marked_clues, not_found = set_clues_found(game, clues, True)
+
+    save_server_data(data)
+
+    if not_found:
+        await ctx.send(f"Clues not found for {', '.join(not_found)}")
+
+
+@commands.command(name="unmarkClue", help="Mark a clue as not found", aliases=["uncheckClue", "unmarkClues", "uncheckClues"])
+async def unmark_clue(ctx, *clues):
+    data = load_server_data(ctx.guild.id)
+    game = get_current_game(data)
+
+    if not has_bingo_permission(ctx, data):
+        await ctx.send("You need to be an administrator or have the Bingo Master role to mark clues.")
+        return
+
+    marked_clues, not_found = set_clues_found(game, clues, False)
+
+    save_server_data(data)
+
+    if not_found:
+        await ctx.send(f"Clues not found for {', '.join(not_found)}")
 
 
 async def setup(bot):
     bot.add_command(set_maro_clues)
     bot.add_command(replace_clue)
     bot.add_command(list_maro_clues)
+    bot.add_command(mark_clue)
+    bot.add_command(unmark_clue)

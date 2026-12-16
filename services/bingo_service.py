@@ -104,15 +104,7 @@ def create_bingo(game: BingoGame, user_id: int, free_space: bool = False):
     game.players[user_id].bingo_time = None
 
 
-def check_bingo(game: BingoGame, user_id: int) -> bool:
-    player = game.players.get(user_id)
-
-    if player is None:
-        raise ValueError("Player does not have a bingo sheet.")
-
-    board = player.board
-
-    # All possible bingo lines
+def get_bingo_lines():
     lines = []
 
     for row in range(5):
@@ -127,6 +119,20 @@ def check_bingo(game: BingoGame, user_id: int) -> bool:
 
     lines.append([i * 5 + i for i in range(5)])
     lines.append([i * 5 + (4 - i) for i in range(5)])
+
+    return lines
+
+
+def check_bingo(game: BingoGame, user_id: int) -> bool:
+    player = game.players.get(user_id)
+
+    if player is None:
+        raise ValueError("Player does not have a bingo sheet.")
+
+    board = player.board
+
+    # All possible bingo lines
+    lines = get_bingo_lines()
 
     # Check if a line is fully crossed
     for line in lines:
@@ -153,3 +159,24 @@ def update_bingo_status(game: BingoGame, user_id: int) -> bool:
         player.bingo_time = None
 
     return has_bingo
+
+
+def get_possible_bingos(game: BingoGame) -> list[BingoPlayer]:
+    possible_players = []
+
+    for player in game.players.values():
+        board = player.board
+
+        for line in get_bingo_lines():
+            if all(
+                square.clue_id is None
+                or (
+                    square.clue_id in game.clues
+                    and game.clues[square.clue_id].found
+                )
+                for square in (board[position] for position in line)
+            ):
+                possible_players.append(player)
+                break
+
+    return possible_players

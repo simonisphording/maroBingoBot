@@ -7,7 +7,7 @@ import discord
 from discord.ext import commands
 
 from services.storage import load_server_data, save_server_data
-from services.bingo_service import create_bingo, get_current_game, cross_squares, uncross_squares, update_bingo_status
+from services.bingo_service import create_bingo, get_current_game, get_possible_bingos, cross_squares, uncross_squares, update_bingo_status
 from services.image_service import show_board
 from services.permissions import has_bingo_permission
 
@@ -166,8 +166,41 @@ async def view_bingo_sheet(ctx, target_user: discord.Member = None):
     )
 
 
+@commands.command(name="findAllBingos", help="Find all bingo sheets that can have bingo", aliases=[])
+async def find_all_bingos(ctx):
+    data = load_server_data(ctx.guild.id)
+    game = get_current_game(data)
+
+    if not has_bingo_permission(ctx, data):
+        await ctx.send("You need admin or Bingo Master role to check for bingos.")
+        return
+
+    possible_players = get_possible_bingos(game)
+
+    if not possible_players:
+        await ctx.send("No possible bingos found")
+        return
+
+    message = "Possible bingos:"
+
+    for player in possible_players:
+        try:
+            member = await ctx.guild.fetch_member(player.user_id)
+            player_name = member.mention
+        except discord.NotFound:
+            player_name = f"Unknown user ({player.user_id})"
+        except discord.HTTPException:
+            player_name = f"Could not fetch user ({player.user_id})"
+
+        message += f"\n- {player_name}"
+
+    await ctx.send(message)
+
+
+
 async def setup(bot):
     bot.add_command(cross)
     bot.add_command(uncross)
     bot.add_command(create_bingo_sheet)
     bot.add_command(view_bingo_sheet)
+    bot.add_command(find_all_bingos)
