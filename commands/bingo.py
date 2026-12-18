@@ -10,6 +10,7 @@ from services.storage import load_server_data, save_server_data
 from services.bingo_service import create_bingo, get_current_game, get_possible_bingos, cross_squares, uncross_squares, update_bingo_status
 from services.image_service import show_board
 from services.permissions import has_bingo_permission
+from services.logging_service import log_action
 
 
 def parse_squares_and_user(ctx, args):
@@ -29,7 +30,7 @@ def parse_squares_and_user(ctx, args):
     return target_user, squares
 
 
-@commands.command()
+@commands.command(name="Cross", help="Cross a square off your bingo sheet.", aliases=[])
 @commands.guild_only()
 async def cross(ctx, *args):
     data = load_server_data(ctx.guild.id)
@@ -54,6 +55,15 @@ async def cross(ctx, *args):
 
     save_server_data(data)
 
+    log_action(
+        server_id=ctx.guild.id,
+        action="squares_crossed",
+        user_id=ctx.author.id,
+        details={
+            "squares": squares,            
+        }
+    )
+
     if has_bingo:
         await ctx.send(f"BINGO!")
 
@@ -66,7 +76,7 @@ async def cross(ctx, *args):
 
 
 
-@commands.command()
+@commands.command(name="Uncross", help="Uncross a square on your bingo sheet.", aliases=[])
 @commands.guild_only()
 async def uncross(ctx, *args):
     data = load_server_data(ctx.guild.id)
@@ -90,7 +100,16 @@ async def uncross(ctx, *args):
     update_bingo_status(game, target_user.id)
 
     save_server_data(data)
-    
+
+    log_action(
+        server_id=ctx.guild.id,
+        action="squares_uncrossed",
+        user_id=ctx.author.id,
+        details={
+            "squares": squares,            
+        }
+    )
+
     player = game.players[target_user.id]
     image = show_board(game, player)
     await ctx.send(
@@ -133,6 +152,16 @@ async def create_bingo_sheet(ctx, target_user: discord.Member = None):
 
     create_bingo(game, user.id, free_space)
     save_server_data(data)
+
+    log_action(
+        server_id=ctx.guild.id,
+        action="bingo_sheet_created",
+        user_id=ctx.author.id,
+        details={
+            "player_id": user.id,
+            "game_id": game.bingo_id
+        }
+    )
 
     player = game.players[user.id]
     image = show_board(game, player)

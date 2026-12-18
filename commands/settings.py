@@ -6,6 +6,7 @@ import discord
 from discord.ext import commands
 
 from services.storage import load_server_data, save_server_data
+from services.logging_service import log_action
 
 @commands.command(name="freeSpace", help="Make middle spaces free")
 async def free_space_on(ctx, toggle: str):
@@ -32,6 +33,15 @@ async def free_space_on(ctx, toggle: str):
         return
 
     save_server_data(data)
+
+    log_action(
+        server_id=ctx.guild.id,
+        action="free_space_toggled",
+        user_id=ctx.author.id,
+        details={
+            "toggle": toggle.lower()
+        }
+    )
 
 @commands.command(name="setRoleName", help="Set role name")
 async def set_role_name(ctx, role_name: str):

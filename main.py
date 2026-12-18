@@ -5,6 +5,7 @@ import discord
 from discord.ext import commands
 from dotenv import load_dotenv
 
+from services.logging_service import log_command
 
 class BingoBot(commands.Bot):
 
@@ -35,6 +36,13 @@ class BingoBot(commands.Bot):
 
         data = load_server_data(guild.id)
         save_server_data(data)
+
+    async def on_command_completion(self, ctx):
+        log_command(ctx, ctx.command.qualified_name)
+
+    async def on_command_error(self, ctx, exception):
+        log_command(ctx, ctx.command.qualified_name if ctx.command else "unknown")
+        print(f"Command error: {exception}")
 
 
 def create_bot():

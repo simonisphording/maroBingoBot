@@ -1,3 +1,5 @@
+# Maro Bingo Bot
+
 Maro Bingo Bot is a simple python based Discord bot that can create bingo sheets based on Mark Rosewater's clues about an upcoming Magic the Gathering set.
 
 # Usage
@@ -21,7 +23,4 @@ Maro Bingo Bot is a simple python based Discord bot that can create bingo sheets
 # To Dos
 
 - upgrade the record structure:
-  - Create a .json per set, containing all player's boards, and keeping track of each square's state separately.
-  - Keep track of the time when a square is crossed
-  - Also keep a list of clues that were found according to the bingo master
   - Create a command DMBingoCard that DMs your list to you
