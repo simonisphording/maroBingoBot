@@ -143,8 +143,12 @@ async def mark_clue(ctx, *clues: str):
 
     if not_found:
         await ctx.send(f"Clues not found for {', '.join(not_found)}")
-    else:
-        await ctx.send(f"Clues {', '.join(marked_clues)} marked")
+
+    if marked_clues:
+        noun = "Clue" if len(marked_clues) == 1 else "Clues"
+        clues_text = ", ".join(f'"{clue}"' for clue in marked_clues)
+
+        await ctx.send(f"{noun} {clues_text} marked.")
 
 
 @commands.command(name="unmarkClue", help="Mark a clue as not found", aliases=["uncheckClue", "unmarkClues", "uncheckClues"])
@@ -172,8 +176,12 @@ async def unmark_clue(ctx, *clues: str):
 
     if not_found:
         await ctx.send(f"Clues not found for {', '.join(not_found)}")
-    else:
-        await ctx.send(f"Clues {', '.join(unmarked_clues)} marked")
+
+    if unmarked_clues:
+        noun = "Clue" if len(unmarked_clues) == 1 else "Clues"
+        clues_text = ", ".join(f'"{clue}"' for clue in unmarked_clues)
+
+        await ctx.send(f"{noun} {clues_text} unmarked.")
 
 
 async def setup(bot):
