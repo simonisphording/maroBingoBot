@@ -3,6 +3,7 @@ import argparse
 import discord
 
 from discord.ext import commands
+from dotenv import load_dotenv
 
 
 class BingoBot(commands.Bot):
@@ -45,7 +46,9 @@ def main():
     parser.add_argument("-t", "--token", type=str, default=None)
     args = parser.parse_args()
 
-    token = args.token or os.getenv("DISCORD_BOT_TOKEN")
+    load_dotenv()
+
+    token = args.token or os.environ["DISCORD_BOT_TOKEN"]
 
     if not token:
         raise RuntimeError("No Discord bot token provided.")
