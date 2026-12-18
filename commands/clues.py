@@ -14,7 +14,7 @@ from services.permissions import has_bingo_permission
 from services.logging_service import log_action
 
 
-@commands.command(name="setMaroClues", help="Set clues for the upcoming expansion.")
+@commands.command(name="setMaroClues", help="Set clues for the upcoming expansion.", aliases=["setClues"])
 async def set_maro_clues(ctx):
     data = load_server_data(ctx.guild.id)
 

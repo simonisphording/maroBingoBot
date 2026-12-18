@@ -119,7 +119,7 @@ async def uncross(ctx, *args):
 
 
 
-@commands.command(name="createBingoSheet", help="Create a new BINGO sheet for yourself or another user.", aliases=["addBingoSheet", "newBingoSheet"])
+@commands.command(name="createBingoSheet", help="Create a new BINGO sheet for yourself or another user.", aliases=["addBingoSheet", "newBingoSheet", "createSheet"])
 @commands.guild_only()
 async def create_bingo_sheet(ctx, target_user: discord.Member = None):
     data = load_server_data(ctx.guild.id)
